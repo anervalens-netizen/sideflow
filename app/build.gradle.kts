@@ -14,8 +14,8 @@ android {
         applicationId = "eu.astancu.sideflow"
         minSdk = 26
         targetSdk = 34
-        versionCode = 13
-        versionName = "0.2.4"
+        versionCode = 16
+        versionName = "0.2.4-recovery16"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resConfigs("en", "es")
