@@ -1,1 +1,7 @@
-<resources><color name="bg_main">#161B24</color></resources>
+<resources>
+    <color name="bg_main">#171210</color>
+    <color name="sideflow_background_light">#FFF4EA</color>
+    <color name="sideflow_background_dark">#171210</color>
+    <color name="sideflow_accent_light">#825236</color>
+    <color name="sideflow_accent_dark">#F1C4A7</color>
+</resources>

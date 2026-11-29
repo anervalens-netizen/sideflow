@@ -2,7 +2,15 @@
 
 This is an emergency delivery path, not an additional feature in the minimal runtime.
 
-## Current prepared recovery — qualified 12 October 2026
+## Recovery for 0.3.0 / code 15
+
+Code 14 cannot replace code 15 through a normal Android update. The 0.3.0 delivery uses a separate compatibility build from exact baseline `fe8d70ffc3effd134c24e0a0656751f8a8f32a90`, with only version declarations changed to **code 16 / 0.2.4-recovery16**. Build it through the unchanged CI workflow and sign it privately with the existing certificate. Retain source, APK checksum, certificate, and verification evidence with the delivery record before using it.
+
+This compatibility build reads the same shelf v2 format directly. It restores the earlier sidebar behavior, and does not implement the new configuration-import journal. Preserve an exported configuration or the private initial/previous copies as well. Returning to the modernized app after installing recovery16 requires a feature version code greater than16. Never uninstall or clear data to bypass version checks.
+
+See [Pixel modernization](PIXEL_MODERNIZATION.md) for the current gates. The historical qualification below does not qualify the newly built recovery16 or a current physical device.
+
+## Historical recovery — qualified 12 October 2026
 
 Private recovery **code14**, source `54cc0fbbc2360f29caa5fa20910271ad63ccdcae`, uses the original signing certificate. The disposable API35 rehearsal passed debug13 → non-debuggable R8 release13 → recovery14, preserving the latest shelf edits, both minimal copies and the original legacy preferences; a later legacy edit survived restart. The release13 APK was subsequently installed and accepted on the physical phone on 15 October. Recovery14 has **not** been installed on that phone. See the [dated delivery record](DELIVERY_20261015.md).
 

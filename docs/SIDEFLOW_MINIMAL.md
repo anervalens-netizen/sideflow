@@ -1,5 +1,7 @@
 # SideFlow Minimal 0.2.4
 
+This is the historical 0.2.4 architecture and delivery record. Version 0.3.0 restores editing and configuration backup, adds dynamic colors, and changes handle geometry. See [Pixel modernization](PIXEL_MODERNIZATION.md) for the current implementation and verification gates.
+
 ## Architecture
 
 One Android module uses Kotlin Views and RecyclerView. `MainActivity` is the small manager, including the two compact Handle geometry controls. `FloatingPanelService` owns the persistent notification, thin right handle, and reusable panel. `PanelGrid` draws one subtle grey rounded card per section behind a two-column grid. The panel uses the accepted dark grey 90% opacity and 28dp radius. The handle has a thin visible stripe in a transparent 16dp touch area to reduce accidental activation near the keyboard. Handle height is configurable from 48–200dp (default 115dp), and vertical offset is configurable from -500–500dp (default 214dp); both values are clamped again to the available viewport. On API 29+, only that touch area is excluded from system edge gestures. `SidebarStyle` centralizes the accepted 180dp by at most 760dp panel, section spacing, handle placement, and short transition. All window sizes clamp to the available viewport; API 26–29 use the display-size fallback.

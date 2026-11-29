@@ -5,21 +5,21 @@ import kotlin.math.max
 import kotlin.math.min
 
 object SidebarStyle {
-    const val WIDTH_DP = 180
+    const val WIDTH_DP = 200
     const val MAX_HEIGHT_DP = 760
     const val RIGHT_MARGIN_DP = 4
-    const val HANDLE_TOUCH_WIDTH_DP = 16
-    const val HANDLE_STRIPE_WIDTH_DP = 4
+    const val HANDLE_TOUCH_WIDTH_DP = 28
+    const val HANDLE_STRIPE_WIDTH_DP = 5
     const val HANDLE_HEIGHT_DP = 115
     const val HANDLE_OFFSET_DP = 214
     const val HANDLE_HEIGHT_MIN_DP = 48
     const val HANDLE_HEIGHT_MAX_DP = 200
     const val HANDLE_OFFSET_MIN_DP = -500
     const val HANDLE_OFFSET_MAX_DP = 500
-    const val ICON_DP = 56
+    const val ICON_DP = 52
     const val CELL_MIN_HEIGHT_DP = 80
-    const val HEADER_HEIGHT_DP = 24
-    const val SECTION_GAP_DP = 5
+    const val HEADER_HEIGHT_DP = 32
+    const val SECTION_GAP_DP = 8
     const val CELL_GAP_DP = 2
     const val RADIUS_DP = 28
     const val ANIMATION_MS = 140L

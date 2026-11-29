@@ -14,11 +14,11 @@ android {
         applicationId = "eu.astancu.sideflow"
         minSdk = 26
         targetSdk = 34
-        versionCode = 13
-        versionName = "0.2.4"
+        versionCode = 15
+        versionName = "0.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        resConfigs("en", "es")
+        resConfigs("en", "es", "ro")
     }
 
     val keystorePropertiesFile = rootProject.file("keystore.properties")
