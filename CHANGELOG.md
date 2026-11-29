@@ -1,3 +1,10 @@
+### v0.3.2
+- Remove the title, close button and bottom action toolbar from the floating panel.
+- Fit the two-column groups to available screen height with adaptive icon sizing; retain scrolling only when needed.
+- Keep editing in the SideFlow app and dismiss the floating panel by tapping outside.
+
+---
+
 ### v0.2.4
 - Increased the minimum shortcut cell height from 72dp to 80dp for easier tapping.
 - Increased the maximum sidebar height from 700dp to 760dp for more vertical space.

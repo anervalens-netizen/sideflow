@@ -44,4 +44,32 @@ class PanelGridInstrumentedTest {
             assertEquals(3, grid.adapter?.itemCount)
         } finally { grid.destroy() }
     }
+    @Test fun currentFifteenAppsFitWithoutScrolling() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        instrumentation.runOnMainSync {
+            val grid = PanelGrid(context, LauncherRepository(context)) { }
+            try {
+                fun dp(n: Int) = SidebarStyle.dp(context, n)
+                val counts = listOf(2, 1, 6, 6)
+                val shelf = Shelf(counts.mapIndexed { group, count ->
+                    ShelfSection("group$group", "Group $group", (0 until count).map { item ->
+                        ShelfItem("item${group}_$item", "test.example.app${group}_$item", "App $item")
+                    })
+                })
+                grid.show(shelf)
+                val width = dp(200)
+                val height = grid.fitToHeight(dp(880), width)
+                val exact = android.view.View.MeasureSpec.EXACTLY
+                grid.measure(android.view.View.MeasureSpec.makeMeasureSpec(width, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(height, exact))
+                grid.layout(0, 0, width, height)
+                val manager = grid.layoutManager as GridLayoutManager
+                assertEquals(0, manager.findFirstCompletelyVisibleItemPosition())
+                assertEquals(18, manager.findLastCompletelyVisibleItemPosition())
+                assertFalse(grid.canScrollVertically(1))
+                assertFalse(grid.canScrollVertically(-1))
+            } finally { grid.destroy() }
+        }
+    }
 }
