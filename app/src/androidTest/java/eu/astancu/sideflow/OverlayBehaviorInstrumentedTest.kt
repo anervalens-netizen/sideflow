@@ -122,31 +122,28 @@ class OverlayBehaviorInstrumentedTest {
     }
 
     @Test fun expandedTapTargetOpensAndCloseOutsideAndBackDismiss() {
-        val bar = requireNotNull(handleWindow())
+        val bar = awaitHandle()
         assertTrue("The touch target is wider than the visible stripe", kotlin.math.abs(dp(28) - bar.bounds.width()) <= 2)
         // This point is well outside the narrow centred stripe but inside the 28 dp touch target.
         tap(bar.bounds.left + dp(3), bar.bounds.centerY())
-        await("Expanded area opens panel") { panelWindow() != null }
-        val first = requireNotNull(panelWindow())
+        val first = awaitPanel("Expanded area opens panel")
         tap(first.nodeBounds)
         await("Close button removes panel") { !windowPresent(first.id) }
 
-        tap(requireNotNull(handleWindow()).bounds)
-        await("Panel reopens for outside touch") { panelWindow() != null }
-        val second = requireNotNull(panelWindow())
+        tap(awaitHandle().bounds)
+        val second = awaitPanel("Panel reopens for outside touch")
         tap(second.bounds.left / 2, second.bounds.centerY())
         await("Outside touch removes panel") { !windowPresent(second.id) }
 
-        tap(requireNotNull(handleWindow()).bounds)
-        await("Panel reopens for Back") { panelWindow() != null }
-        val third = requireNotNull(panelWindow())
+        tap(awaitHandle().bounds)
+        val third = awaitPanel("Panel reopens for Back")
         assertTrue(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
         await("Back removes panel") { !windowPresent(third.id) }
         assertFalse("Back must not finish the host activity", onMain { host!!.isFinishing })
     }
 
     @Test fun openingAboveKeyboardPreservesImeAndTyping() {
-        val originalBar = Rect(requireNotNull(handleWindow()).bounds)
+        val originalBar = Rect(awaitHandle().bounds)
         onMain {
             host!!.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             host!!.editor.requestFocus()
@@ -158,18 +155,17 @@ class OverlayBehaviorInstrumentedTest {
             val bar = handleWindow()
             top != null && bar != null && bar.bounds.bottom <= top + 2
         }
-        tap(requireNotNull(handleWindow()).bounds)
-        await("Panel opens above keys without hiding IME") {
+        tap(awaitHandle().bounds)
+        val aboveKeyboard = awaitPanel("Panel opens above keys with IME visible and stays below its window") { panel ->
             val top = keyboardTop()
-            val panel = panelWindow()
-            top != null && panel != null && panel.bounds.bottom <= top + 2
+            top != null && panel.bounds.bottom <= top + 2 && panel.imeLayer != null && panel.layer < panel.imeLayer
         }
-        assertTrue("Overlay must remain below IME in window order", requireNotNull(panelWindow()).layer < requireNotNull(imeLayer()))
+        assertTrue("Overlay must remain below IME in window order", aboveKeyboard.layer < requireNotNull(aboveKeyboard.imeLayer))
         assertTrue("Host input keeps focus", onMain { host!!.hasWindowFocus() && host!!.editor.hasFocus() })
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_A)
         await("Typing still reaches the original app") { onMain { host!!.editor.text.toString().contains('a', ignoreCase = true) } }
         assertNotNull("IME remains visible after an actual input event", keyboardTop())
-        val opened = requireNotNull(panelWindow())
+        val opened = awaitPanel("Panel remains available for close after typing")
         tap(opened.nodeBounds)
         await("Panel closes while keyboard remains") { !windowPresent(opened.id) && keyboardTop() != null }
         assertTrue(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
@@ -179,10 +175,10 @@ class OverlayBehaviorInstrumentedTest {
     }
 
     @Test fun rotationRepositionsOpenWindowsWithinDisplay() {
-        tap(requireNotNull(handleWindow()).bounds)
-        await("Panel opens before rotation") { panelWindow() != null }
+        tap(awaitHandle().bounds)
+        awaitPanel("Panel opens before rotation")
         onMain { host!!.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-        await("Open windows fit landscape bounds") {
+        val rotated = awaitPanel("Open windows fit landscape bounds") { panel ->
             val display = onMain {
                 val metrics = host!!.windowManager.currentWindowMetrics
                 val bounds = metrics.bounds
@@ -191,29 +187,52 @@ class OverlayBehaviorInstrumentedTest {
                     bounds.right - insets.right, bounds.bottom - insets.bottom)
             }
             val bar = handleWindow()?.bounds
-            val panel = panelWindow()?.bounds
-            display.width() > display.height() && bar != null && panel != null && display.contains(bar) && display.contains(panel)
+            display.width() > display.height() && bar != null && display.contains(bar) && display.contains(panel.bounds)
         }
-        val rotated = requireNotNull(panelWindow())
         tap(rotated.nodeBounds)
         await("Close still works after rotation") { !windowPresent(rotated.id) }
     }
 
-    private data class LocatedWindow(val id: Int, val bounds: Rect, val nodeBounds: Rect, val layer: Int)
+    private data class LocatedWindow(val id: Int, val bounds: Rect, val nodeBounds: Rect, val layer: Int, val imeLayer: Int?)
 
     private fun handleWindow() = findWindow(context.getString(R.string.open_sidebar))
     private fun panelWindow() = findWindow(context.getString(R.string.sf_panel_close))
+
+    private fun awaitHandle(): LocatedWindow {
+        var observed: LocatedWindow? = null
+        // Removing a covering window and updating the handle's accessibility visibility are asynchronous.
+        // Return the successful observation instead of doing another, unguarded accessibility lookup.
+        await("Tap bar is visible again") {
+            observed = handleWindow()
+            observed != null
+        }
+        return requireNotNull(observed)
+    }
+
+    private fun awaitPanel(message: String, predicate: (LocatedWindow) -> Boolean = { true }): LocatedWindow {
+        var observed: LocatedWindow? = null
+        await(message) {
+            val candidate = panelWindow()
+            if (candidate != null && predicate(candidate)) {
+                observed = candidate
+                true
+            } else false
+        }
+        return requireNotNull(observed)
+    }
 
     @Suppress("DEPRECATION")
     private fun findWindow(description: String): LocatedWindow? {
         val windows = automation.windows
         try {
+            // Compare panel and IME layers from the same accessibility window snapshot.
+            val imeLayer = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.layer
             for (window in windows) {
                 val root = window.root ?: continue
                 try {
                     val node = findBounds(root, description) ?: continue
                     val bounds = Rect().also { window.getBoundsInScreen(it) }
-                    return LocatedWindow(window.id, bounds, node, window.layer)
+                    return LocatedWindow(window.id, bounds, node, window.layer, imeLayer)
                 } finally { root.recycle() }
             }
             return null
