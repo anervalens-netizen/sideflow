@@ -70,13 +70,31 @@ class OverlayBehaviorInstrumentedTest {
         originalAccessibilityFlags = info.flags
         info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         automation.serviceInfo = info
+        // The disposable CI emulator may start its tests behind keyguard or with the
+        // display asleep. Make the test host visible before exercising real input.
+        shell("input keyevent KEYCODE_WAKEUP")
+        shell("wm dismiss-keyguard")
         host = instrumentation.startActivitySync(Intent(context, OverlayTestActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as OverlayTestActivity
-        await("Debug host has focus in portrait") {
-            onMain {
-                val bounds = host!!.windowManager.currentWindowMetrics.bounds
-                host!!.hasWindowFocus() && bounds.height() > bounds.width()
+        onMain {
+            host!!.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            host!!.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        shell("wm dismiss-keyguard")
+        try {
+            await("Debug host has focus in portrait", timeoutMs = 20_000) {
+                onMain {
+                    val bounds = host!!.windowManager.currentWindowMetrics.bounds
+                    host!!.hasWindowFocus() && bounds.height() > bounds.width()
+                }
             }
+        } catch (failure: AssertionError) {
+            val windows = shell("dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp|mObscuringWindow'").take(2000)
+            val state = onMain {
+                val bounds = host!!.windowManager.currentWindowMetrics.bounds
+                "focus=${host!!.hasWindowFocus()} bounds=$bounds"
+            }
+            throw AssertionError("${failure.message}; $state; $windows", failure)
         }
         onMain { host!!.window.insetsController?.hide(WindowInsets.Type.ime()) }
         await("Previous keyboard is hidden") { keyboardTop() == null && imeLayer() == null }
