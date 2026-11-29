@@ -8,26 +8,81 @@ data class ShelfItem(val id: String, val reference: String, val label: String? =
 data class ShelfSection(val id: String, val title: String, val items: List<ShelfItem>)
 data class Shelf(val sections: List<ShelfSection>) {
     fun add(sectionId: String, packageName: String, label: String?): Shelf {
-        require(PACKAGE.matches(packageName))
+        require(PACKAGE.matches(packageName) && packageName.length <= 255) { "Aplicația nu este validă." }
         val source = if (sections.isEmpty() && sectionId == "apps") empty().sections else sections
-        require(source.any { it.id == sectionId })
+        require(source.any { it.id == sectionId }) { "Grupul nu mai există." }
         require(source.none { section -> section.items.any { it.reference == packageName } }) {
-            "This app is already in the sidebar. Remove it before adding it to another section."
+            "Aplicația există deja în bară. O poți muta din meniul ei."
         }
-        require(source.sumOf { it.items.size } < 256)
-        val item = ShelfItem(UUID.randomUUID().toString(), packageName, label)
+        require(source.sumOf { it.items.size } < MAX_ITEMS) { "Poți păstra cel mult 256 de aplicații." }
+        val item = ShelfItem(UUID.randomUUID().toString(), packageName, label?.let { checkedText(it, 256) })
         return copy(sections = source.map { section ->
             if (section.id == sectionId) section.copy(items = section.items + item) else section
         })
     }
 
-    fun remove(itemId: String): Shelf = copy(sections = sections.map { section ->
-        section.copy(items = section.items.filterNot { it.id == itemId })
-    })
+    fun remove(itemId: String): Shelf {
+        require(sections.any { section -> section.items.any { it.id == itemId } }) { "Aplicația nu mai este în bară." }
+        return copy(sections = sections.map { section -> section.copy(items = section.items.filterNot { it.id == itemId }) })
+    }
+
+    fun createSection(title: String): Shelf {
+        require(sections.size < MAX_SECTIONS) { "Poți crea cel mult 32 de grupuri." }
+        return copy(sections = sections + ShelfSection(UUID.randomUUID().toString(), checkedText(title, 128), emptyList()))
+    }
+
+    fun renameSection(sectionId: String, title: String): Shelf {
+        require(sections.any { it.id == sectionId }) { "Grupul nu mai există." }
+        val checked = checkedText(title, 128)
+        return copy(sections = sections.map { if (it.id == sectionId) it.copy(title = checked) else it })
+    }
+
+    /** The editor asks for explicit confirmation before deleting a populated group. */
+    fun removeSection(sectionId: String): Shelf {
+        require(sections.any { it.id == sectionId }) { "Grupul nu mai există." }
+        return copy(sections = sections.filterNot { it.id == sectionId })
+    }
+
+    fun moveSection(sectionId: String, toIndex: Int): Shelf {
+        val section = sections.firstOrNull { it.id == sectionId } ?: error("Grupul nu mai există.")
+        require(toIndex in sections.indices) { "Poziția grupului nu este validă." }
+        val reordered = sections.filterNot { it.id == sectionId }.toMutableList()
+        reordered.add(toIndex, section)
+        return copy(sections = reordered)
+    }
+
+    /** Target indices refer to the final order, after removing the source item. */
+    fun moveItem(itemId: String, targetSectionId: String, targetIndex: Int? = null): Shelf {
+        val item = sections.asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.id == itemId }
+            ?: error("Aplicația nu mai este în bară.")
+        require(sections.any { it.id == targetSectionId }) { "Grupul nu mai există." }
+        return copy(sections = sections.map { section ->
+            val remaining = section.items.filterNot { it.id == itemId }.toMutableList()
+            if (section.id == targetSectionId) {
+                val position = targetIndex ?: remaining.size
+                require(position in 0..remaining.size) { "Poziția aplicației nu este validă." }
+                remaining.add(position, item)
+            }
+            section.copy(items = remaining)
+        })
+    }
+
+    fun renameItem(itemId: String, label: String): Shelf {
+        require(sections.any { section -> section.items.any { it.id == itemId } }) { "Aplicația nu mai este în bară." }
+        val checked = checkedText(label, 256)
+        return copy(sections = sections.map { section -> section.copy(items = section.items.map {
+            if (it.id == itemId) it.copy(label = checked) else it
+        }) })
+    }
 
     companion object {
         val PACKAGE = Regex("[A-Za-z_][A-Za-z_0-9]*(\\.[A-Za-z_][A-Za-z_0-9]*)+")
-        fun empty() = Shelf(listOf(ShelfSection("apps", "Apps", emptyList())))
+        const val MAX_SECTIONS = 32
+        const val MAX_ITEMS = 256
+        fun empty() = Shelf(listOf(ShelfSection("apps", "Aplicații", emptyList())))
+        private fun checkedText(value: String, max: Int): String = value.trim().also {
+            require(it.isNotBlank() && it.length <= max) { "Introdu un nume între 1 și $max de caractere." }
+        }
     }
 }
 

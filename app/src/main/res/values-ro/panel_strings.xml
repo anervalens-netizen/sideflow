@@ -1,0 +1,7 @@
+<resources>
+    <string name="sf_panel_add">Adaugă</string>
+    <string name="sf_panel_edit">Editează</string>
+    <string name="sf_panel_settings">Setări</string>
+    <string name="sf_panel_close">Închide panoul</string>
+    <string name="sf_panel_edit_app">Editează %1$s</string>
+</resources>

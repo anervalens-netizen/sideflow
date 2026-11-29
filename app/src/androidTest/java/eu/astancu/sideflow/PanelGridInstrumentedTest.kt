@@ -1,6 +1,7 @@
 package eu.astancu.sideflow
 
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -9,6 +10,23 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PanelGridInstrumentedTest {
+    @Test fun unchangedShelfDoesNotRebindOrDiscardPendingIcons() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val grid = PanelGrid(context, LauncherRepository(context)) { }
+        try {
+            val shelf = Shelf(listOf(ShelfSection("one", "One", listOf(ShelfItem("a", "test.example.alpha")))))
+            var changes = 0
+            grid.adapter!!.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+                override fun onChanged() { changes++ }
+            })
+            grid.show(shelf)
+            grid.show(shelf.copy(sections = shelf.sections.toList()))
+            assertEquals(1, changes)
+            grid.show(shelf.copy(sections = listOf(shelf.sections.single().copy(title = "Renamed"))))
+            assertEquals(2, changes)
+        } finally { grid.destroy() }
+    }
+
     @Test fun sectionHeaderSpansBothColumnsAndUsesOneCardDecoration() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val grid = PanelGrid(context, LauncherRepository(context)) { }

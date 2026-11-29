@@ -29,12 +29,14 @@ class ShelfStoreInstrumentedTest {
     }
     @After fun teardown() { clear() }
     private fun clear() {
-        for (name in listOf(filename, goodName)) {
+        for (name in listOf(filename, goodName, "minimal-config-original.json", "minimal-config-original-raw.json", "minimal-config-before-import.json", "minimal-config-restore-pending.json")) {
             File(context.filesDir, name).delete()
             File(context.filesDir, "$name.bak").delete()
             File(context.filesDir, "$name.new").delete()
         }
         context.getSharedPreferences("side_panel_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("minimal_handle", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("minimal_appearance", Context.MODE_PRIVATE).edit().clear().commit()
     }
     private fun file(name: String) = File(context.filesDir, name)
 
