@@ -185,7 +185,7 @@ class ShelfStore(context: Context) {
             app.getSharedPreferences(name, Context.MODE_PRIVATE).all.forEach { (key, value) ->
                 val allowed = when (name) {
                     "side_panel_prefs" -> setOf("shelf_config_v1", "panel_apps")
-                    "minimal_handle" -> setOf("height_dp", "offset_dp", "width_dp", "inset_dp", "side", "avoid_keyboard")
+                    "minimal_handle" -> setOf("height_dp", "offset_dp", "width_dp", "inset_dp", "side", "avoid_keyboard", "transparency_percent")
                     else -> setOf("theme_mode", "panel_width_dp", "icon_size_dp", "compact", "haptics")
                 }
                 if (key in allowed) {

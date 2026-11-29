@@ -27,14 +27,24 @@ class PreferencesInstrumentedTest {
         }
     }
 
-    @Test fun upgradePreservesHeightAndPositionWhileAddingCaseFriendlyDefaults() = isolated { context ->
-        context.getSharedPreferences("minimal_handle", Context.MODE_PRIVATE).edit()
-            .putInt("height_dp", 87).putInt("offset_dp", 83).commit()
-        assertEquals(HandleSettings(87, 83, 28, 6, "right", true), HandlePreferences(context).snapshot())
+    @Test fun upgradePreservesAdjustedHeightPositionAndLegacyInset() = isolated { context ->
+        val raw = context.getSharedPreferences("minimal_handle", Context.MODE_PRIVATE)
+        assertTrue(raw.edit().putInt("height_dp", 72).putInt("offset_dp", 82).putInt("inset_dp", 6).commit())
+        val preferences = HandlePreferences(context)
+        assertEquals(HandleSettings(72, 82, 28, 6, "right", true, 50), preferences.snapshot())
+        assertFalse("Reading defaults must not migrate or reset preferences", raw.contains("transparency_percent"))
+        preferences.transparencyPercent = 75
+        assertEquals(HandleSettings(72, 82, 28, 6, "right", true, 75), HandlePreferences(context).snapshot())
+        assertThrows(IllegalArgumentException::class.java) { preferences.transparencyPercent = 91 }
+        assertEquals(75, preferences.transparencyPercent)
+    }
+
+    @Test fun newHandleDefaultsHaveZeroInsetAndHalfTransparency() = isolated { context ->
+        assertEquals(HandleSettings(insetDp = 0, transparencyPercent = 50), HandlePreferences(context).snapshot())
     }
 
     @Test fun restoreIsDurableAndInvalidRestoreDoesNotPartlyChangePreferences() = isolated { context ->
-        val handle = HandleSettings(87, 83, 32, 12, "left", true)
+        val handle = HandleSettings(72, 82, 32, 12, "left", true, 75)
         val appearance = UiSettings("oled", 240, 48, true, false)
         assertTrue(HandlePreferences(context).apply(handle))
         assertTrue(UiPreferences(context).apply(appearance))
@@ -42,6 +52,9 @@ class PreferencesInstrumentedTest {
         assertEquals(appearance, UiPreferences(context).snapshot())
         assertThrows(IllegalArgumentException::class.java) {
             HandlePreferences(context).apply(handle.copy(heightDp = 48, widthDp = 400))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            HandlePreferences(context).apply(handle.copy(heightDp = 48, transparencyPercent = 91))
         }
         assertThrows(IllegalArgumentException::class.java) {
             UiPreferences(context).apply(appearance.copy(themeMode = "light", panelWidthDp = -1))
@@ -53,11 +66,11 @@ class PreferencesInstrumentedTest {
     @Test fun malformedStoredTypesFallBackWithoutBlockingSettings() = isolated { context ->
         context.getSharedPreferences("minimal_handle", Context.MODE_PRIVATE).edit()
             .putString("height_dp", "bad").putInt("width_dp", Int.MAX_VALUE)
-            .putInt("side", 1).putString("avoid_keyboard", "bad").commit()
+            .putInt("side", 1).putString("avoid_keyboard", "bad").putString("transparency_percent", "bad").commit()
         context.getSharedPreferences("minimal_appearance", Context.MODE_PRIVATE).edit()
             .putInt("theme_mode", 1).putString("icon_size_dp", "bad")
             .putInt("panel_width_dp", -100).putInt("haptics", 1).commit()
-        assertEquals(HandleSettings(115, 214, 40, 6, "right", true), HandlePreferences(context).snapshot())
+        assertEquals(HandleSettings(115, 214, 40, 0, "right", true, 50), HandlePreferences(context).snapshot())
         assertEquals(UiSettings("system", 160, 52, false, true), UiPreferences(context).snapshot())
     }
 

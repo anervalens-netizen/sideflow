@@ -285,7 +285,8 @@ class MainActivity : Activity() {
         }
         geometry.addView(sides)
         slider(geometry, getString(R.string.sf_touch_width), 16, 40, preferences.widthDp) { preferences.widthDp = it; refreshService() }
-        slider(geometry, getString(R.string.sf_handle_inset), 0, 24, preferences.insetDp) { preferences.insetDp = it; refreshService() }
+        slider(geometry, getString(R.string.sf_handle_transparency), HandleSettings.TRANSPARENCY_MIN, HandleSettings.TRANSPARENCY_MAX,
+            preferences.transparencyPercent, percentage = true) { preferences.transparencyPercent = it; refreshService() }
         slider(geometry, getString(R.string.handle_size), 48, 200, preferences.heightDp) { preferences.heightDp = it; refreshService() }
         slider(geometry, getString(R.string.handle_position), -500, 500, preferences.offsetDp) { preferences.offsetDp = it; refreshService() }
         val keyboard = card(body)
@@ -293,7 +294,6 @@ class MainActivity : Activity() {
         paragraph(keyboard, getString(R.string.sf_keyboard_note))
         addAction(body, getString(R.string.sf_comfort_defaults)) {
             preferences.widthDp = 28
-            preferences.insetDp = 6
             preferences.avoidKeyboard = true
             refreshService()
             render()
@@ -675,8 +675,9 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, checked -> changed(checked) }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
-    private fun slider(parent: LinearLayout, title: String, min: Int, max: Int, value: Int, changed: (Int) -> Unit) {
-        val valueLabel = label(getString(R.string.sf_dimension, title, value), 14f).apply { setPadding(0, dp(10), 0, 0) }
+    private fun slider(parent: LinearLayout, title: String, min: Int, max: Int, value: Int, percentage: Boolean = false, changed: (Int) -> Unit) {
+        fun formatted(number: Int) = getString(if (percentage) R.string.sf_percentage_dimension else R.string.sf_dimension, title, number)
+        val valueLabel = label(formatted(value), 14f).apply { setPadding(0, dp(10), 0, 0) }
         parent.addView(valueLabel)
         parent.addView(SeekBar(this).apply {
             contentDescription = title
@@ -691,7 +692,7 @@ class MainActivity : Activity() {
                 private var tracking = false
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     pending = min + progress
-                    valueLabel.text = getString(R.string.sf_dimension, title, pending)
+                    valueLabel.text = formatted(pending)
                     if (fromUser && !tracking) changed(pending)
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) { tracking = true }

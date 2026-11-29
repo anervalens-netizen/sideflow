@@ -9,7 +9,7 @@ class ShelfBackupTest {
     private fun fixture() = ConfigurationBackup(
         Shelf(listOf(ShelfSection("work", "Aplicațiile tale", listOf(ShelfItem("one", "test.example.alpha", "Știri"))), ShelfSection("empty", "Gol", emptyList()))),
         UiSettings("oled", 224, 56, compact = true, haptics = false),
-        HandleSettings(87, 83, 28, 6, "left", true),
+        HandleSettings(72, 82, 28, 6, "left", true, transparencyPercent = 73),
     )
 
     @Test fun backupRoundTripPreservesWholeConfigurationAndUnicode() {
@@ -18,6 +18,31 @@ class ShelfBackupTest {
         assertEquals(original, ShelfBackupCodec.decode(encoded))
         assertEquals(original, ShelfBackupCodec.decode(ShelfBackupCodec.read(ByteArrayInputStream(encoded.toByteArray(Charsets.UTF_8)))))
         assertEquals(2, JSONObject(encoded).getJSONObject("shelf").getInt("version"))
+        assertEquals(73, JSONObject(encoded).getJSONObject("handle").getInt("transparencyPercent"))
+    }
+
+    @Test fun olderVersionOneBackupDefaultsTransparencyAndPreservesGeometry() {
+        val original = fixture()
+        val legacy = JSONObject(ShelfBackupCodec.encode(original))
+        legacy.getJSONObject("handle").remove("transparencyPercent")
+        val restored = ShelfBackupCodec.decode(legacy.toString())
+        assertEquals(original.copy(handle = original.handle.copy(transparencyPercent = 50)), restored)
+        assertEquals(72, restored.handle.heightDp)
+        assertEquals(82, restored.handle.offsetDp)
+        assertEquals(6, restored.handle.insetDp)
+        assertEquals(restored, ShelfBackupCodec.decode(ShelfBackupCodec.encode(restored)))
+    }
+
+    @Test fun transparencyRequiresAnIntegerWithinItsBounds() {
+        for (invalid in listOf<Any>(-1, 91, Int.MAX_VALUE, 50.5, "50", true, JSONObject.NULL)) {
+            val document = JSONObject(ShelfBackupCodec.encode(fixture()))
+            document.getJSONObject("handle").put("transparencyPercent", invalid)
+            rejects { ShelfBackupCodec.decode(document.toString()) }
+        }
+        for (valid in listOf(0, 50, 90)) {
+            val expected = fixture().copy(handle = fixture().handle.copy(transparencyPercent = valid))
+            assertEquals(expected, ShelfBackupCodec.decode(ShelfBackupCodec.encode(expected)))
+        }
     }
 
     @Test fun unknownFieldsFutureVersionsAndWrongTypesFailBeforeInstall() {

@@ -15,7 +15,7 @@ object ShelfBackupCodec {
     const val MAX_BYTES = 512 * 1024
     private val rootKeys = setOf("format", "version", "shelf", "appearance", "handle")
     private val appearanceKeys = setOf("themeMode", "panelWidthDp", "iconSizeDp", "compact", "haptics")
-    private val handleKeys = setOf("heightDp", "offsetDp", "widthDp", "insetDp", "side", "avoidKeyboard")
+    private val handleKeys = setOf("heightDp", "offsetDp", "widthDp", "insetDp", "side", "avoidKeyboard", "transparencyPercent")
 
     fun encode(value: ConfigurationBackup): String {
         value.appearance.checked()
@@ -30,7 +30,8 @@ object ShelfBackupCodec {
             .put("handle", JSONObject()
                 .put("heightDp", handle.heightDp).put("offsetDp", handle.offsetDp)
                 .put("widthDp", handle.widthDp).put("insetDp", handle.insetDp)
-                .put("side", handle.side).put("avoidKeyboard", handle.avoidKeyboard))
+                .put("side", handle.side).put("avoidKeyboard", handle.avoidKeyboard)
+                .put("transparencyPercent", handle.transparencyPercent))
             .toString(2).also { require(it.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "Copia este prea mare." } }
     }
 
@@ -44,13 +45,17 @@ object ShelfBackupCodec {
         exactKeys(root, rootKeys)
         require(string(root, "format") == "sideflow-backup" && integer(root, "version") == 1) { "Formatul copiei nu este acceptat." }
         val appearance = obj(root, "appearance").also { exactKeys(it, appearanceKeys) }
-        val handle = obj(root, "handle").also { exactKeys(it, handleKeys) }
+        // Earlier version 1 backups predate transparency. Their saved geometry still round-trips.
+        val handle = obj(root, "handle").also {
+            exactKeys(it, if (it.has("transparencyPercent")) handleKeys else handleKeys - "transparencyPercent")
+        }
         return ConfigurationBackup(
             ShelfCodec.current(obj(root, "shelf").toString()),
             UiSettings(string(appearance, "themeMode"), integer(appearance, "panelWidthDp"), integer(appearance, "iconSizeDp"),
                 boolean(appearance, "compact"), boolean(appearance, "haptics")).checked(),
             HandleSettings(integer(handle, "heightDp"), integer(handle, "offsetDp"), integer(handle, "widthDp"),
-                integer(handle, "insetDp"), string(handle, "side"), boolean(handle, "avoidKeyboard")).checked(),
+                integer(handle, "insetDp"), string(handle, "side"), boolean(handle, "avoidKeyboard"),
+                if (handle.has("transparencyPercent")) integer(handle, "transparencyPercent") else HandleSettings.DEFAULT_TRANSPARENCY).checked(),
         )
     }
 
