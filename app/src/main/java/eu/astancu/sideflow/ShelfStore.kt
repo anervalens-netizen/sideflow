@@ -205,7 +205,7 @@ class ShelfStore(context: Context) {
             .put("incomplete", omitted.length() > 0).toString(2)
         require(raw.toByteArray(Charsets.UTF_8).size <= RAW_LIMIT) { "Arhiva inițială este prea mare." }
         write(originalRaw, raw)
-        if (omitted.length() > 0) captureNotice = "Arhiva inițială este parțială: unele date deteriorate depășesc limita de siguranță. Copiile valide sunt păstrate."
+        if (omitted.length() > 0) captureNotice = "Arhiva inițială este parțială: unele date depășesc limita arhivei. Configurația validă este păstrată separat."
     }
 
     private fun migrate(): Shelf {

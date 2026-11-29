@@ -27,10 +27,13 @@ data class ThemePalette(
     fun applyTo(window: Window) {
         window.setBackgroundDrawable(ColorDrawable(background))
         window.statusBarColor = background
-        window.navigationBarColor = background
+        val supportsDarkNavigationIcons = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1
+        window.navigationBarColor = if (!supportsDarkNavigationIcons && !isDark) {
+            window.context.getColor(R.color.sideflow_background_dark)
+        } else background
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = !isDark
-            isAppearanceLightNavigationBars = !isDark
+            isAppearanceLightNavigationBars = supportsDarkNavigationIcons && !isDark
         }
     }
 

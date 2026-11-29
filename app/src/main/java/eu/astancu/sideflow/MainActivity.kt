@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import android.text.Editable
 import android.text.InputFilter
@@ -30,8 +31,6 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -52,7 +51,7 @@ class MainActivity : Activity() {
     private var editError: String? = null
     private var recoveryMessage: String? = null
     private var notice: String? = null
-    private var alive = true
+    @Volatile private var alive = true
     private var loadRequest = 0
     private var busy = false
     private var loaded = false
@@ -61,6 +60,7 @@ class MainActivity : Activity() {
     private var pendingItem: String? = null
     private var exportKind = "current"
     private var documentSignal: CancellationSignal? = null
+    @Volatile private var documentDescriptor: ParcelFileDescriptor? = null
     private val dialogs = mutableSetOf<AlertDialog>()
     private val iconWaiters = mutableMapOf<String, MutableList<WeakReference<ImageView>>>()
     private val scrollPositions = mutableMapOf<String, Int>()
@@ -78,10 +78,10 @@ class MainActivity : Activity() {
         palette.applyTo(window)
         launchers = LauncherRepository(applicationContext)
         if (savedInstanceState == null) receiveIntent(intent) else {
-            page = savedInstanceState.getString("selected_page", PAGE_APPS)
+            page = savedInstanceState.getString("selected_page")?.takeIf { it in setOf(PAGE_APPS, PAGE_APPEARANCE, PAGE_HANDLE) } ?: PAGE_APPS
             pendingAdd = savedInstanceState.getBoolean("pending_add")
             pendingItem = savedInstanceState.getString("pending_item")
-            exportKind = savedInstanceState.getString("export_kind", "current")
+            exportKind = savedInstanceState.getString("export_kind")?.takeIf { it in setOf("current", "initial", "previous", "recovery") } ?: "current"
             notice = savedInstanceState.getString("notice")
         }
         shell = column().apply { setBackgroundColor(palette.background) }
@@ -92,6 +92,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        dialogs.toList().forEach { it.dismiss() }
         setIntent(intent)
         receiveIntent(intent)
         render()
@@ -359,9 +360,16 @@ class MainActivity : Activity() {
                 val signal = CancellationSignal().also { documentSignal = it }
                 fileWorker.execute {
                     val written = runCatching {
-                        contentResolver.openFileDescriptor(uri, "wt", signal)?.use { descriptor ->
-                            FileOutputStream(descriptor.fileDescriptor).use { it.write(content.toByteArray(Charsets.UTF_8)); it.flush() }
-                        } ?: error(getString(R.string.sf_document_unavailable))
+                        val descriptor = contentResolver.openFileDescriptor(uri, "wt", signal)
+                            ?: error(getString(R.string.sf_document_unavailable))
+                        documentDescriptor = descriptor
+                        try {
+                            check(alive) { getString(R.string.sf_operation_cancelled) }
+                            ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { it.write(content.toByteArray(Charsets.UTF_8)); it.flush() }
+                        } finally {
+                            runCatching { descriptor.close() }
+                            documentDescriptor = null
+                        }
                     }
                     runOnUiThread {
                         if (!alive) return@runOnUiThread
@@ -383,9 +391,16 @@ class MainActivity : Activity() {
         val signal = CancellationSignal().also { documentSignal = it }
         fileWorker.execute {
             val result = runCatching {
-                contentResolver.openFileDescriptor(uri, "r", signal)?.use { descriptor ->
-                    FileInputStream(descriptor.fileDescriptor).use { ShelfBackupCodec.decode(ShelfBackupCodec.read(it)) }
-                } ?: error(getString(R.string.sf_document_unavailable))
+                val descriptor = contentResolver.openFileDescriptor(uri, "r", signal)
+                    ?: error(getString(R.string.sf_document_unavailable))
+                documentDescriptor = descriptor
+                try {
+                    check(alive) { getString(R.string.sf_operation_cancelled) }
+                    ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { ShelfBackupCodec.decode(ShelfBackupCodec.read(it)) }
+                } finally {
+                    runCatching { descriptor.close() }
+                    documentDescriptor = null
+                }
             }
             runOnUiThread {
                 if (!alive) return@runOnUiThread
@@ -551,6 +566,7 @@ class MainActivity : Activity() {
             busy = false
             result.fold(onSuccess = { shelf = it; loadError = null }, onFailure = { editError = getString(R.string.edit_failed, errorText(it)) })
             render()
+            consumePendingAction()
         }
     }
 
@@ -697,6 +713,7 @@ class MainActivity : Activity() {
         alive = false
         loadRequest++
         documentSignal?.cancel()
+        documentDescriptor?.let { runCatching { it.close() } }
         dialogs.toList().forEach { it.dismiss() }
         iconWaiters.clear()
         catalogWorker.shutdownNow()

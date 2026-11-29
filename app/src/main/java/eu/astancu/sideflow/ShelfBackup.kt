@@ -36,6 +36,8 @@ object ShelfBackupCodec {
 
     fun decode(json: String): ConfigurationBackup {
         require(json.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "Fișierul depășește limita de 512 KB." }
+        // Both parsers use NUL as their EOF sentinel; a literal NUL must not hide trailing input.
+        require('\u0000' !in json) { "Copia conține un caracter nepermis." }
         val parser = JSONTokener(json)
         val root = parser.nextValue()
         require(root is JSONObject && parser.nextClean() == '\u0000') { "Copia nu este un document JSON complet." }

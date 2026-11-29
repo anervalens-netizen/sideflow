@@ -100,4 +100,5 @@
     <string name="sf_dimension">%1$s: %2$d dp</string>
     <string name="sf_unknown_error">Operația nu a putut fi încheiată. Reîncearcă.</string>
     <string name="sf_refresh_failed">Setările sunt salvate. Repornește bara pentru a le aplica.</string>
+    <string name="sf_operation_cancelled">Operația a fost anulată.</string>
 </resources>

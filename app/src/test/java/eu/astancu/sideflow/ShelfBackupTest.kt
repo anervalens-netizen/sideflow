@@ -63,6 +63,7 @@ class ShelfBackupTest {
         rejects { ShelfBackupCodec.decode("{broken") }
         rejects { ShelfBackupCodec.decode("[]") }
         rejects { ShelfBackupCodec.decode(ShelfBackupCodec.encode(fixture()) + " trailing") }
+        rejects { ShelfBackupCodec.decode(ShelfBackupCodec.encode(fixture()) + "\u0000 trailing") }
     }
 
     private fun rejects(block: () -> Unit) {
