@@ -63,6 +63,8 @@ class FloatingPanelService : Service() {
     private var palette: ThemePalette? = null
     private var appliedDensity = 0f
     private var appliedFontScale = 0f
+    private var appliedHandleTransparency = -1
+    private var appliedHandleSide = ""
     private var panelPreservesIme = false
     private val visualConfiguration = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
@@ -279,7 +281,7 @@ class FloatingPanelService : Service() {
         handle = FrameLayout(overlayContext).apply {
             contentDescription = getString(R.string.open_sidebar)
             addView(View(overlayContext), FrameLayout.LayoutParams(dp(SidebarStyle.HANDLE_STRIPE_WIDTH_DP),
-                dp(handlePrefs.heightDp), Gravity.CENTER))
+                dp(handlePrefs.heightDp), handleGravity(handlePrefs.side)))
             setOnClickListener { openPanel() }
             setOnTouchListener(object : View.OnTouchListener {
                 var downX = 0f
@@ -337,6 +339,17 @@ class FloatingPanelService : Service() {
         cornerRadius = dp(radius).toFloat()
     }
 
+    private fun handleGravity(side: String) = Gravity.CENTER_VERTICAL or
+        if (side == "left") Gravity.LEFT else Gravity.RIGHT
+
+    private fun handleShape(color: Int, side: String) = GradientDrawable().apply {
+        setColor(color)
+        val radius = dp(3).toFloat()
+        // The outer edge stays flat against the screen; only the inner corners are rounded.
+        cornerRadii = if (side == "left") floatArrayOf(0f, 0f, radius, radius, radius, radius, 0f, 0f)
+            else floatArrayOf(radius, radius, 0f, 0f, 0f, 0f, radius, radius)
+    }
+
     private fun applyAppearance() {
         val colors = ThemePalette.resolve(overlayContext)
         val settings = UiPreferences(this).snapshot()
@@ -344,6 +357,14 @@ class FloatingPanelService : Service() {
         handle.isHapticFeedbackEnabled = settings.haptics
         val density = overlayContext.resources.displayMetrics.density
         val fontScale = overlayContext.resources.configuration.fontScale
+        val handleSettings = HandlePreferences(this).snapshot()
+        if (palette != colors || appliedDensity != density ||
+            appliedHandleTransparency != handleSettings.transparencyPercent || appliedHandleSide != handleSettings.side) {
+            val alpha = ((100 - handleSettings.transparencyPercent) * 255 + 50) / 100
+            handle.getChildAt(0).background = handleShape(ColorUtils.setAlphaComponent(colors.accent, alpha), handleSettings.side)
+            appliedHandleTransparency = handleSettings.transparencyPercent
+            appliedHandleSide = handleSettings.side
+        }
         if (palette == colors && appliedDensity == density && appliedFontScale == fontScale) return
         palette = colors
         appliedDensity = density
@@ -368,7 +389,6 @@ class FloatingPanelService : Service() {
             it.minimumHeight = dp(48)
             it.setPadding(dp(2), dp(8), dp(2), dp(8))
         }
-        handle.getChildAt(0).background = shape(ColorUtils.setAlphaComponent(colors.accent, 230), 3)
     }
 
     private fun openEditor(page: String, addApp: Boolean = false, itemId: String? = null) {
@@ -420,7 +440,8 @@ class FloatingPanelService : Service() {
 
     private fun handleParams(available: OverlayGeometry.Space = space()): WindowManager.LayoutParams {
         val prefs = HandlePreferences(this)
-        val placement = OverlayGeometry.handle(available, dp(prefs.widthDp), dp(prefs.heightDp), dp(prefs.insetDp),
+        // Legacy backups may retain insetDp, but the visible stripe now always hugs the selected edge.
+        val placement = OverlayGeometry.handle(available, dp(prefs.widthDp), dp(prefs.heightDp), 0,
             dp(prefs.offsetDp), prefs.side == "left", prefs.avoidKeyboard)
         return positioned(placement, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             if (prefs.avoidKeyboard) WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM else 0)
@@ -519,6 +540,7 @@ class FloatingPanelService : Service() {
                     visual.layoutParams = (visual.layoutParams as FrameLayout.LayoutParams).apply {
                         width = dp(SidebarStyle.HANDLE_STRIPE_WIDTH_DP)
                         height = handleParams(now).height
+                        gravity = handleGravity(HandlePreferences(this@FloatingPanelService).side)
                     }
                 }
                 windows.updateViewLayout(handle, handleParams(now))

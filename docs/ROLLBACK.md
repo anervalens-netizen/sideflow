@@ -2,6 +2,12 @@
 
 This is an emergency delivery path, not an additional feature in the minimal runtime.
 
+## Recovery for 0.3.1 / code 17
+
+Use the separate compatibility build from exact baseline `fe8d70ffc3effd134c24e0a0656751f8a8f32a90`, with only version declarations changed to **code 18 / 0.2.4-recovery18**. Build through the unchanged CI workflow and sign privately with the existing certificate. Retain source, APK checksum, certificate, and verification evidence before installation. The previously retained recovery16 cannot normally update a device already on code 17.
+
+Recovery18 reads the preserved shelf v2 directly. It restores the earlier sidebar behavior and does not implement the modern configuration-import journal. Keep the exported configuration and private original/previous copies. Any later feature build after installing recovery18 must use a version code greater than 18. Never uninstall or clear data to bypass version checks.
+
 ## Recovery for 0.3.0 / code 15
 
 Code 14 cannot replace code 15 through a normal Android update. The 0.3.0 delivery uses a separate compatibility build from exact baseline `fe8d70ffc3effd134c24e0a0656751f8a8f32a90`, with only version declarations changed to **code 16 / 0.2.4-recovery16**. Build it through the unchanged CI workflow and sign it privately with the existing certificate. Retain source, APK checksum, certificate, and verification evidence with the delivery record before using it.

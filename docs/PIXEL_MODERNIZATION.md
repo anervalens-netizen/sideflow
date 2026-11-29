@@ -1,4 +1,4 @@
-# Pixel modernization — 0.3.0
+# Pixel modernization — 0.3.1
 
 ## Purpose
 
@@ -8,8 +8,8 @@ Restore useful editing controls and make the existing tap handle easier to reach
 
 | Area | Behavior |
 | --- | --- |
-| Activation | Single tap on the existing handle; the existing inward swipe remains available. Default touch width is 28 dp, inset 6 dp from the selected edge. Existing height and vertical offset are retained. |
-| Handle controls | Left/right edge, touch width, inset, height, vertical position, and keyboard avoidance. The comfortable-defaults action changes only width, inset, and keyboard avoidance. |
+| Activation | Single tap on the existing handle; the existing inward swipe remains available. The visible stripe is flush against the selected edge, with flat outer corners and a 28 dp touch area extending inward. Existing height and vertical offset are retained. |
+| Handle controls | Left/right edge, touch width, height, vertical position, keyboard avoidance, and transparency from 0% to 90% (default 50%). Transparency changes only the visible stripe, not its touch area or the panel. The old inset field remains readable in backups but no longer moves the handle away from the edge. |
 | Keyboard | With avoidance enabled, the handle keeps its normal position until it would overlap the keyboard, then moves above it. The open panel uses the available space above the keyboard. Opening while typing preserves input focus in the underlying app; the panel has an explicit close action and outside-tap dismissal. |
 | Editor | Permanent Apps, Appearance, and Handle pages. Search installed launchable apps, add/remove/rename shortcuts, move shortcuts between groups, reorder shortcuts, and create/rename/reorder/delete groups. Destructive removals have a local confirmation. |
 | Panel controls | Add, Edit, Settings, explicit Close, and long-press an app to edit it. |
@@ -34,10 +34,10 @@ An overlay has different input-focus requirements while a keyboard is open. In t
 
 ## Delivery and recovery
 
-The candidate is version code **15**, version **0.3.0**, package `eu.astancu.sideflow`. Sign outside the repository using the existing installation certificate. Do not uninstall or clear app data.
+The candidate is version code **17**, version **0.3.1**, package `eu.astancu.sideflow`. It follows the owner's physical review of code 15: keep the visible stripe flush to the edge and expose transparency. Sign outside the repository using the existing installation certificate. Do not uninstall or clear app data.
 
-A separate compatibility branch uses the unchanged CI workflow to build an unsigned recovery from exact baseline `fe8d70ffc3effd134c24e0a0656751f8a8f32a90`, with version code **16** and version **0.2.4-recovery16**. Record source/version/checksum provenance in the private delivery record and sign the artifact with the same certificate. It reads the preserved shelf v2 format. Installing recovery code 16 requires any later feature build to use a code greater than 16.
+A separate compatibility branch uses the unchanged CI workflow to build an unsigned recovery from exact baseline `fe8d70ffc3effd134c24e0a0656751f8a8f32a90`, with version code **18** and version **0.2.4-recovery18**. Record source/version/checksum provenance in the private delivery record and sign the artifact with the same certificate. It reads the preserved shelf v2 format. Installing recovery code 18 requires any later feature build to use a code greater than 18.
 
-An old recovery APK with code 14 cannot replace code 15 through a normal update. Keep the newly signed recovery available before installing the candidate. Recover configuration through the exported backup or preserved private copies when needed; the compatibility APK does not implement the new configuration-import journal.
+The retained recovery APKs with codes 14 and 16 cannot replace code 17 through a normal update. Keep the newly signed recovery available before installing the candidate. Recover configuration through the exported backup or preserved private copies when needed; the compatibility APK does not implement the new configuration-import journal.
 
 Keep release-specific evidence, checksums, device details, and private backup paths in the private delivery record. This document describes intended behavior and gates; it is not a claim that every gate has already passed.
