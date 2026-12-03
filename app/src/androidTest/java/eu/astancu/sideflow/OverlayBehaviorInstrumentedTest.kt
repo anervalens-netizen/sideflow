@@ -70,13 +70,31 @@ class OverlayBehaviorInstrumentedTest {
         originalAccessibilityFlags = info.flags
         info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         automation.serviceInfo = info
+        // The disposable CI emulator may start its tests behind keyguard or with the
+        // display asleep. Make the test host visible before exercising real input.
+        shell("input keyevent KEYCODE_WAKEUP")
+        shell("wm dismiss-keyguard")
         host = instrumentation.startActivitySync(Intent(context, OverlayTestActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as OverlayTestActivity
-        await("Debug host has focus in portrait") {
-            onMain {
-                val bounds = host!!.windowManager.currentWindowMetrics.bounds
-                host!!.hasWindowFocus() && bounds.height() > bounds.width()
+        onMain {
+            host!!.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            host!!.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        shell("wm dismiss-keyguard")
+        try {
+            await("Debug host has focus in portrait", timeoutMs = 20_000) {
+                onMain {
+                    val bounds = host!!.windowManager.currentWindowMetrics.bounds
+                    host!!.hasWindowFocus() && bounds.height() > bounds.width()
+                }
             }
+        } catch (failure: AssertionError) {
+            val windows = shell("dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp|mObscuringWindow'").take(2000)
+            val state = onMain {
+                val bounds = host!!.windowManager.currentWindowMetrics.bounds
+                "focus=${host!!.hasWindowFocus()} bounds=$bounds"
+            }
+            throw AssertionError("${failure.message}; $state; $windows", failure)
         }
         onMain { host!!.window.insetsController?.hide(WindowInsets.Type.ime()) }
         await("Previous keyboard is hidden") { keyboardTop() == null && imeLayer() == null }
@@ -121,14 +139,15 @@ class OverlayBehaviorInstrumentedTest {
         }
     }
 
-    @Test fun expandedTapTargetOpensAndCloseOutsideAndBackDismiss() {
+    @Test fun expandedTapTargetOpensAndOutsideAndBackDismiss() {
         val bar = awaitHandle()
         assertTrue("The touch target is wider than the visible stripe", kotlin.math.abs(dp(28) - bar.bounds.width()) <= 2)
         // This point is outside the narrow stripe on the right edge but inside the 28 dp touch target.
         tap(bar.bounds.left + dp(3), bar.bounds.centerY())
         val first = awaitPanel("Expanded area opens panel")
-        tap(first.nodeBounds)
-        await("Close button removes panel") { !windowPresent(first.id) }
+        assertNull("No close button in the clean panel", findWindow(context.getString(R.string.sf_panel_close)))
+        tap(first.bounds.left / 2, first.bounds.centerY())
+        await("Outside touch removes panel") { !windowPresent(first.id) }
 
         tap(awaitHandle().bounds)
         val second = awaitPanel("Panel reopens for outside touch")
@@ -166,7 +185,7 @@ class OverlayBehaviorInstrumentedTest {
         await("Typing still reaches the original app") { onMain { host!!.editor.text.toString().contains('a', ignoreCase = true) } }
         assertNotNull("IME remains visible after an actual input event", keyboardTop())
         val opened = awaitPanel("Panel remains available for close after typing")
-        tap(opened.nodeBounds)
+        tap(opened.bounds.left / 2, opened.bounds.centerY())
         await("Panel closes while keyboard remains") { !windowPresent(opened.id) && keyboardTop() != null }
         assertTrue(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
         await("Keyboard hides and bar returns to its position") {
@@ -185,7 +204,7 @@ class OverlayBehaviorInstrumentedTest {
             val bar = windowBounds(originalBar.id)
             display.width() > display.height() && bar != null && display.contains(bar) && display.contains(panel.bounds)
         }
-        tap(rotated.nodeBounds)
+        tap(rotated.bounds.left / 2, rotated.bounds.centerY())
         await("Close still works after rotation") { !windowPresent(rotated.id) }
         awaitHandle("Tap bar is visible within landscape bounds after closing") { bar ->
             val display = usableDisplayBounds()
@@ -196,7 +215,7 @@ class OverlayBehaviorInstrumentedTest {
     private data class LocatedWindow(val id: Int, val bounds: Rect, val nodeBounds: Rect, val layer: Int, val imeLayer: Int?)
 
     private fun handleWindow() = findWindow(context.getString(R.string.open_sidebar))
-    private fun panelWindow() = findWindow(context.getString(R.string.sf_panel_close))
+    private fun panelWindow() = findWindow(context.getString(R.string.app_name))
 
     private fun awaitHandle(message: String = "Tap bar is visible again", predicate: (LocatedWindow) -> Boolean = { true }): LocatedWindow {
         var observed: LocatedWindow? = null

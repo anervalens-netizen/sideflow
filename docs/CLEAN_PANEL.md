@@ -1,0 +1,4 @@
+# SideFlow 0.3.2 — clean panel
+Owner feedback (2026-11-29): no title, close button or action toolbar in the floating panel. Editing remains in SideFlow's normal launcher Activity. Tap outside or Back (when the overlay owns focus) dismisses it. App selection also dismisses it.
+Keep the existing groups, app order, theme, handle and preference schema unchanged. Retain the two-column layout. Compute content height from actual sections, rows, font metrics and available display/IME insets; reduce icon size only as needed and preserve a 40 dp minimum when width permits. Scrolling remains a fallback on small viewports and large shelves. Release code 19 exceeds the previously retained recovery code 18.
+Verification gates: fit tests with 15 apps in four groups, no top/bottom chrome, outside dismissal including with IME open, keyboard typing, rotation, and physical update preserving owner data.

@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -18,8 +19,6 @@ import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.core.graphics.ColorUtils
-import androidx.core.view.ViewCompat
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
@@ -41,9 +40,17 @@ class PanelGrid(context: Context, private val apps: LauncherRepository, private 
     private var fontScale = resources.configuration.fontScale
     private var iconSize = SidebarStyle.dp(context, appearance.iconSizeDp)
     private val cellGap get() = SidebarStyle.dp(context, SidebarStyle.CELL_GAP_DP)
-    var onEdit: ((ShelfItem) -> Unit)? = null
+    private var fittedIconSize = iconSize
+    private var rowHeight = SidebarStyle.dp(context, 88)
+    private var headerHeight = SidebarStyle.dp(context, 24)
+    private var labelHeight = SidebarStyle.dp(context, 30)
+    private val sectionGap get() = SidebarStyle.dp(context, 4)
+    private val labelSize get() = if (appearance.compact) 11f else 12f
+    private val verticalPadding get() = SidebarStyle.dp(context, 2)
 
     init {
+        contentDescription = context.getString(R.string.app_name)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         layoutManager = grid
         grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int = if (rows.getOrNull(position) is Row.Header) 2 else 1
@@ -51,7 +58,7 @@ class PanelGrid(context: Context, private val apps: LauncherRepository, private 
         adapter = Cells()
         itemAnimator = null
         addItemDecoration(SectionCards())
-        setPadding(SidebarStyle.dp(context, 8), SidebarStyle.dp(context, 2), SidebarStyle.dp(context, 8), SidebarStyle.dp(context, 2))
+        setPadding(SidebarStyle.dp(context, 8), SidebarStyle.dp(context, 4), SidebarStyle.dp(context, 8), SidebarStyle.dp(context, 4))
         clipToPadding = false
         overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
     }
@@ -84,9 +91,34 @@ class PanelGrid(context: Context, private val apps: LauncherRepository, private 
         appearance = settings
         palette = colors
         iconSize = SidebarStyle.dp(context, settings.iconSizeDp)
-        setPadding(SidebarStyle.dp(context, 8), SidebarStyle.dp(context, 2), SidebarStyle.dp(context, 8), SidebarStyle.dp(context, 2))
+        setPadding(SidebarStyle.dp(context, 8), SidebarStyle.dp(context, 4), SidebarStyle.dp(context, 8), SidebarStyle.dp(context, 4))
         adapter?.notifyDataSetChanged()
         invalidateItemDecorations()
+    }
+
+    /** Fit the current groups without changing saved icon preferences. If there is not
+     * enough room even at minimum icon size (e.g. IME or landscape), keep scrolling. */
+    fun fitToHeight(maxHeight: Int, panelWidth: Int): Int {
+        val shelf = displayedShelf ?: Shelf.empty()
+        val titleProbe = TextView(context).apply { textSize = 13f; includeFontPadding = false }
+        val labelProbe = TextView(context).apply { textSize = labelSize; includeFontPadding = false }
+        val nextHeader = maxOf(SidebarStyle.dp(context, 24), titleProbe.lineHeight + SidebarStyle.dp(context, 4))
+        val nextLabel = labelProbe.lineHeight * 2 + 2
+        val widthLimit = ((panelWidth - paddingLeft - paddingRight) / 2 - 2 * cellGap).coerceAtLeast(1)
+        val preferred = minOf(iconSize, widthLimit)
+        val minimum = minOf(preferred, SidebarStyle.dp(context, UiSettings.ICON_SIZE_MIN))
+        val fit = PanelFit.calculate(maxHeight, shelf.sections.map { it.items.size },
+            nextHeader + sectionGap, paddingTop + paddingBottom,
+            nextLabel + 2 * verticalPadding, preferred, minimum)
+        if (fittedIconSize != fit.icon || rowHeight != fit.row || headerHeight != nextHeader || labelHeight != nextLabel) {
+            fittedIconSize = fit.icon
+            rowHeight = fit.row
+            headerHeight = nextHeader
+            labelHeight = nextLabel
+            adapter?.notifyDataSetChanged()
+            invalidateItemDecorations()
+        }
+        return maxOf(fit.height, SidebarStyle.dp(context, 48).coerceAtMost(maxHeight))
     }
 
     fun packageChanged(packageName: String) {
@@ -108,7 +140,7 @@ class PanelGrid(context: Context, private val apps: LauncherRepository, private 
         private val radius get() = SidebarStyle.dp(context, 18).toFloat()
         override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: State) {
             val position = parent.getChildAdapterPosition(view)
-            if (position >= 0 && rows.getOrNull(position) is Row.Header) outRect.top = SidebarStyle.dp(context, SidebarStyle.SECTION_GAP_DP)
+            if (position >= 0 && rows.getOrNull(position) is Row.Header) outRect.top = sectionGap
         }
         override fun onDraw(canvas: Canvas, parent: RecyclerView, state: State) {
             paint.color = palette.card
@@ -141,25 +173,31 @@ class PanelGrid(context: Context, private val apps: LauncherRepository, private 
             if (type == 0) {
                 val title = TextView(context).apply {
                     textSize = 13f
-                    minHeight = SidebarStyle.dp(context, SidebarStyle.HEADER_HEIGHT_DP)
+                    minHeight = headerHeight
+                    includeFontPadding = false
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(SidebarStyle.dp(context, 12), 0, SidebarStyle.dp(context, 8), 0)
                 }
+                title.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, headerHeight)
                 return Cell(title)
             }
             val column = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(cellGap, cellGap, cellGap, SidebarStyle.dp(context, 6))
+                setPadding(cellGap, verticalPadding, cellGap, verticalPadding)
             }
-            column.addView(ImageView(context).apply { id = android.R.id.icon }, LinearLayout.LayoutParams(iconSize, iconSize))
+            column.addView(ImageView(context).apply { id = android.R.id.icon }, LinearLayout.LayoutParams(fittedIconSize, fittedIconSize))
             column.addView(TextView(context).apply {
                 id = android.R.id.text1
                 textSize = 12f
-                gravity = Gravity.CENTER
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
                 includeFontPadding = false
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, labelHeight))
+            column.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight)
             return Cell(column)
         }
 
@@ -169,7 +207,11 @@ class PanelGrid(context: Context, private val apps: LauncherRepository, private 
                     text = row.title
                     textSize = 13f
                     setTextColor(palette.muted)
-                    minHeight = SidebarStyle.dp(context, SidebarStyle.HEADER_HEIGHT_DP)
+                    minHeight = headerHeight
+                    includeFontPadding = false
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    layoutParams = layoutParams.apply { height = headerHeight }
                     setPadding(SidebarStyle.dp(context, 12), 0, SidebarStyle.dp(context, 8), 0)
                 }
                 is Row.Shortcut -> bindShortcut(holder, row.item)
@@ -180,22 +222,19 @@ class PanelGrid(context: Context, private val apps: LauncherRepository, private 
             val name = item.label ?: item.reference.substringAfterLast('.')
             val icon = holder.itemView.findViewById<ImageView>(android.R.id.icon)
             val label = holder.itemView.findViewById<TextView>(android.R.id.text1)
-            holder.itemView.minimumHeight = SidebarStyle.dp(context,
-                maxOf(if (appearance.compact) 76 else 88, appearance.iconSizeDp + 28))
-            holder.itemView.setPadding(cellGap, cellGap, cellGap, SidebarStyle.dp(context, 6))
+            holder.itemView.layoutParams = holder.itemView.layoutParams.apply { height = rowHeight }
+            holder.itemView.minimumHeight = rowHeight
+            holder.itemView.setPadding(cellGap, verticalPadding, cellGap, verticalPadding)
             holder.itemView.background = RippleDrawable(ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.accent, 48)),
                 null, ColorDrawable(Color.WHITE))
             holder.itemView.isHapticFeedbackEnabled = appearance.haptics
-            icon.layoutParams = icon.layoutParams.apply { width = iconSize; height = iconSize }
+            icon.layoutParams = icon.layoutParams.apply { width = fittedIconSize; height = fittedIconSize }
+            label.layoutParams = label.layoutParams.apply { height = labelHeight }
             label.setTextColor(palette.text)
-            label.textSize = if (appearance.compact) 11f else 12f
+            label.textSize = labelSize
             label.text = name
             holder.itemView.contentDescription = context.getString(R.string.open_app, name)
             holder.itemView.setOnClickListener { onLaunch(item) }
-            holder.itemView.setOnLongClickListener { onEdit?.let { edit -> edit(item); true } ?: false }
-            ViewCompat.replaceAccessibilityAction(holder.itemView,
-                AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK,
-                context.getString(R.string.sf_panel_edit_app, name)) { _, _ -> onEdit?.let { it(item); true } ?: false }
             icon.setImageResource(android.R.drawable.sym_def_app_icon)
             icon.alpha = 0.7f
             if (apps.isMissing(item.reference)) {

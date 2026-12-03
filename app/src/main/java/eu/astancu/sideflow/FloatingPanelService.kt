@@ -11,14 +11,11 @@ import android.content.ComponentCallbacks
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
-import android.content.res.ColorStateList
 import android.hardware.display.DisplayManager
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Point
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
@@ -33,8 +30,6 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.ColorUtils
@@ -57,9 +52,6 @@ class FloatingPanelService : Service() {
     private lateinit var grid: PanelGrid
     private lateinit var handle: FrameLayout
     private lateinit var panel: FrameLayout
-    private lateinit var panelTitle: TextView
-    private lateinit var toolbar: LinearLayout
-    private lateinit var closeButton: TextView
     private var palette: ThemePalette? = null
     private var appliedDensity = 0f
     private var appliedFontScale = 0f
@@ -219,7 +211,6 @@ class FloatingPanelService : Service() {
             if (apps.launch(item.reference)) closePanel()
             else Toast.makeText(this, R.string.app_unavailable, Toast.LENGTH_SHORT).show()
         }
-        grid.onEdit = { item -> openEditor("apps", itemId = item.id) }
         grid.show(shelf)
         panel = object : FrameLayout(overlayContext) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -248,35 +239,7 @@ class FloatingPanelService : Service() {
             clipToOutline = true
             elevation = dp(8).toFloat()
         }
-        val content = LinearLayout(overlayContext).apply { orientation = LinearLayout.VERTICAL }
-        val heading = LinearLayout(overlayContext).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), 0, dp(4), 0)
-        }
-        panelTitle = TextView(overlayContext).apply { text = getString(R.string.app_name); textSize = 14f }
-        closeButton = TextView(overlayContext).apply {
-            text = "×"; textSize = 26f; gravity = Gravity.CENTER
-            contentDescription = getString(R.string.sf_panel_close)
-            setOnClickListener { closePanel() }
-        }
-        heading.addView(panelTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        heading.addView(closeButton, LinearLayout.LayoutParams(dp(48), dp(48)))
-        content.addView(heading)
-        content.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        toolbar = LinearLayout(overlayContext).apply { setPadding(dp(4), dp(4), dp(4), dp(6)) }
-        fun action(label: Int, onClick: () -> Unit) {
-            toolbar.addView(TextView(overlayContext).apply {
-                text = getString(label); textSize = 12f; gravity = Gravity.CENTER; maxLines = 2
-                minimumHeight = dp(48)
-                setPadding(dp(2), dp(8), dp(2), dp(8))
-                setOnClickListener { onClick() }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        action(R.string.sf_panel_add) { openEditor("apps", addApp = true) }
-        action(R.string.sf_panel_edit) { openEditor("apps") }
-        action(R.string.sf_panel_settings) { openEditor("appearance") }
-        content.addView(toolbar)
-        panel.addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        panel.addView(grid, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val handlePrefs = HandlePreferences(this)
         handle = FrameLayout(overlayContext).apply {
             contentDescription = getString(R.string.open_sidebar)
@@ -371,35 +334,6 @@ class FloatingPanelService : Service() {
         appliedFontScale = fontScale
         panel.background = shape(colors.panel)
         panel.elevation = dp(8).toFloat()
-        panelTitle.textSize = 14f
-        panelTitle.setTextColor(colors.muted)
-        (panelTitle.parent as LinearLayout).setPadding(dp(16), 0, dp(4), 0)
-        closeButton.textSize = 26f
-        closeButton.layoutParams = closeButton.layoutParams.apply { width = dp(48); height = dp(48) }
-        toolbar.setPadding(dp(4), dp(4), dp(4), dp(6))
-        fun styleAction(view: TextView) {
-            view.setTextColor(colors.accent)
-            view.background = RippleDrawable(ColorStateList.valueOf(ColorUtils.setAlphaComponent(colors.accent, 48)),
-                null, shape(Color.WHITE, 16))
-        }
-        styleAction(closeButton)
-        for (index in 0 until toolbar.childCount) (toolbar.getChildAt(index) as TextView).let {
-            styleAction(it)
-            it.textSize = 12f
-            it.minimumHeight = dp(48)
-            it.setPadding(dp(2), dp(8), dp(2), dp(8))
-        }
-    }
-
-    private fun openEditor(page: String, addApp: Boolean = false, itemId: String? = null) {
-        closePanel()
-        val intent = Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(MainActivity.EXTRA_PAGE, page)
-            .putExtra(MainActivity.EXTRA_ADD_APP, addApp)
-        itemId?.let { intent.putExtra(MainActivity.EXTRA_ITEM_ID, it) }
-        try { startActivity(intent) }
-        catch (_: RuntimeException) { Toast.makeText(this, R.string.app_unavailable, Toast.LENGTH_SHORT).show() }
     }
 
     private fun space(): OverlayGeometry.Space {
@@ -448,8 +382,13 @@ class FloatingPanelService : Service() {
     }
 
     private fun panelParams(available: OverlayGeometry.Space = space()): WindowManager.LayoutParams {
-        val placement = OverlayGeometry.panel(available, dp(UiPreferences(this).panelWidthDp), dp(SidebarStyle.MAX_HEIGHT_DP),
-            dp(SidebarStyle.RIGHT_MARGIN_DP), HandlePreferences(this).side == "left")
+        val area = available.safe(true)
+        val margin = dp(SidebarStyle.RIGHT_MARGIN_DP)
+        val width = minOf(dp(UiPreferences(this).panelWidthDp), (area.width - margin).coerceAtLeast(1))
+        val maxHeight = (area.height - dp(16)).coerceAtLeast(1)
+        val fittedHeight = grid.fitToHeight(maxHeight, width)
+        val placement = OverlayGeometry.panel(available, width, fittedHeight,
+            margin, HandlePreferences(this).side == "left")
         val focusFlags = if (panelPreservesIme) WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM else 0
         return positioned(placement, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or focusFlags)
     }
@@ -487,7 +426,9 @@ class FloatingPanelService : Service() {
                 // close state nor the first unshifted frame can flash on screen.
                 panel.translationX = travel
                 panel.alpha = 1f
-                windows.addView(panel, panelParams())
+                val params = panelParams()
+                grid.scrollToPosition(0)
+                windows.addView(panel, params)
                 panelAttached = true
             } else {
                 panel.alpha = 1f
