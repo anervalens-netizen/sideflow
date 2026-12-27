@@ -376,7 +376,7 @@ class FloatingPanelService : Service() {
         val prefs = HandlePreferences(this)
         // Legacy backups may retain insetDp, but the visible stripe now always hugs the selected edge.
         val placement = OverlayGeometry.handle(available, dp(prefs.widthDp), dp(prefs.heightDp), 0,
-            dp(prefs.offsetDp), prefs.side == "left", prefs.avoidKeyboard)
+            dp(prefs.offsetDp), prefs.side == "left", prefs.avoidKeyboard, keyboardComposerGap = dp(64))
         return positioned(placement, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             if (prefs.avoidKeyboard) WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM else 0)
     }
