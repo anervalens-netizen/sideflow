@@ -21,16 +21,23 @@ internal object OverlayGeometry {
     data class Area(val x: Int, val y: Int, val width: Int, val height: Int)
     data class Placement(val x: Int, val y: Int, val width: Int, val height: Int)
 
-    fun handle(space: Space, width: Int, height: Int, inset: Int, offset: Int, left: Boolean, avoidKeyboard: Boolean): Placement {
+    fun handle(
+        space: Space, width: Int, height: Int, inset: Int, offset: Int,
+        left: Boolean, avoidKeyboard: Boolean, keyboardComposerGap: Int = 0,
+    ): Placement {
         val area = space.safe(avoidKeyboard)
         val full = space.safe(false)
         val w = width.coerceIn(1, area.width)
         val h = height.coerceIn(1, area.height)
+        // With a docked IME, reserve room for the host app's composer above it.
+        val gap = if (avoidKeyboard && space.imeVisible && space.imeBottom > space.bottom) {
+            keyboardComposerGap.coerceIn(0, area.height - h)
+        } else 0
         val margin = inset.coerceIn(0, area.width - w)
         val x = if (left) area.x + margin else area.x + area.width - w - margin
-        // Preserve the familiar position until it would overlap the keyboard, then move only as far as needed.
+        // Preserve the familiar position unless the keyboard or the reserved composer area would be covered.
         val preferredY = full.y.toLong() + (full.height - h) / 2 + offset
-        val y = preferredY.coerceIn(area.y.toLong(), (area.y + area.height - h).toLong()).toInt()
+        val y = preferredY.coerceIn(area.y.toLong(), (area.y + area.height - h - gap).toLong()).toInt()
         return Placement(x, y, w, h)
     }
 

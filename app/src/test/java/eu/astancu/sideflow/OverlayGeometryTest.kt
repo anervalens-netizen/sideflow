@@ -29,6 +29,27 @@ class OverlayGeometryTest {
         assertEquals(600, panel.y + panel.height)
     }
 
+    @Test fun reservesComposerSpaceOnlyForDockedKeyboard() {
+        val keyboard = portrait.copy(imeBottom = 440, imeVisible = true)
+        val closed = OverlayGeometry.handle(portrait, 28, 87, 0, 83, false, true, 64)
+        val moved = OverlayGeometry.handle(keyboard, 28, 87, 0, 83, false, true, 64)
+        assertEquals(536, moved.y + moved.height)
+        assertEquals(closed.copy(y = moved.y), moved)
+        assertEquals(closed, OverlayGeometry.handle(keyboard.copy(imeVisible = false), 28, 87, 0, 83, false, true, 64))
+        assertEquals(closed, OverlayGeometry.handle(keyboard.copy(imeBottom = 0), 28, 87, 0, 83, false, true, 64))
+        assertEquals(closed, OverlayGeometry.handle(keyboard, 28, 87, 0, 83, false, false, 64))
+    }
+
+    @Test fun composerGapClampsWithoutShrinkingHandleAndDoesNotMoveAHighHandle() {
+        val keyboard = portrait.copy(imeBottom = 440, imeVisible = true)
+        val high = OverlayGeometry.handle(portrait, 28, 87, 0, -200, true, true, 64)
+        assertEquals(high, OverlayGeometry.handle(keyboard, 28, 87, 0, -200, true, true, 64))
+        val tight = keyboard.copy(imeBottom = 900)
+        val placed = OverlayGeometry.handle(tight, 28, 87, 0, 83, true, true, 64)
+        assertEquals(tight.top, placed.y)
+        assertEquals(87, placed.height)
+    }
+
     @Test fun landscapeHonorsCutoutAndDoesNotApplyInsetsTwice() {
         val landscape = OverlayGeometry.Space(1040, 480, left = 40, top = 12, right = 24, bottom = 20)
         val left = OverlayGeometry.panel(landscape, 200, 760, 6, true)
